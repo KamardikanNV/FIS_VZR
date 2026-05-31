@@ -54,7 +54,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dimensions",
         type=dimension_at_least_two,
-        default=2,
+        default=6,
         help="Problem dimensionality. Dimensions above 2 are fixed at the optimum point.",
     )
     parser.add_argument(
@@ -74,6 +74,18 @@ def build_argument_parser() -> argparse.ArgumentParser:
         type=positive_int,
         default=80,
         help="Number of grid points per axis for surface and heatmap generation.",
+    )
+    parser.add_argument(
+        "--descent-steps",
+        type=int,
+        default=50,
+        help="Gradient-descent refinement steps applied to every sampled point.",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=0.01,
+        help="Gradient-descent learning rate used when --descent-steps is greater than 0.",
     )
     parser.add_argument(
         "--benchmark-csv",
@@ -355,15 +367,18 @@ def launch_gui(args: argparse.Namespace) -> None:
             self.root.title("Optimization Visualizer")
             self.root.geometry("1360x860")
 
+
             self.function_var = tk.StringVar(value=args.function)
             self.dimensions_var = tk.StringVar(value=str(args.dimensions))
             self.lower_var = tk.StringVar(value=str(args.lower))
             self.upper_var = tk.StringVar(value=str(args.upper))
             self.grid_size_var = tk.StringVar(value=str(args.grid_size))
+            self.descent_steps_var = tk.StringVar(value=str(getattr(args, "descent_steps", 50)))
+            self.learning_rate_var = tk.StringVar(value=str(getattr(args, "learning_rate", 0.01)))
             self.benchmark_process_counts_var = tk.StringVar(value="1 2 4 8")
             self.benchmark_repeats_var = tk.StringVar(value="3")
-            self.benchmark_samples_var = tk.StringVar(value="4000000")
-            self.benchmark_chunk_size_var = tk.StringVar(value="25000")
+            self.benchmark_samples_var = tk.StringVar(value="2000000")
+            self.benchmark_chunk_size_var = tk.StringVar(value="50000")
             self.benchmark_seed_var = tk.StringVar(value="1234")
             self.benchmark_output_var = tk.StringVar(value=str(benchmark_csv_default))
             self.benchmark_status_var = tk.StringVar(
@@ -394,7 +409,15 @@ def launch_gui(args: argparse.Namespace) -> None:
                 width=18,
             )
             function_combo.grid(row=1, column=0, sticky="ew", pady=(0, 10))
-            function_combo.bind("<<ComboboxSelected>>", lambda _: self.refresh_plots())
+            function_combo.bind("<<ComboboxSelected>>", self._on_function_change)
+            ttk.Label(controls_frame, text="Descent steps").grid(row=31, column=0, sticky="w")
+            ttk.Entry(controls_frame, textvariable=self.descent_steps_var, width=18).grid(
+                row=32, column=0, sticky="ew", pady=(0, 10)
+            )
+            ttk.Label(controls_frame, text="Learning rate").grid(row=33, column=0, sticky="w")
+            ttk.Entry(controls_frame, textvariable=self.learning_rate_var, width=18).grid(
+                row=34, column=0, sticky="ew", pady=(0, 10)
+            )
 
             ttk.Label(controls_frame, text="Dimensions").grid(row=2, column=0, sticky="w")
             ttk.Entry(controls_frame, textvariable=self.dimensions_var, width=18).grid(
@@ -531,6 +554,8 @@ def launch_gui(args: argparse.Namespace) -> None:
                     python=sys.executable,
                     launcher="mpiexec",
                     output=str(state["benchmark_output"]),
+                    descent_steps=state["descent_steps"],
+                    learning_rate=state["learning_rate"],
                 )
                 self.benchmark_status_var.set("Running benchmark. The window may pause until it finishes.")
                 self.root.update_idletasks()
@@ -552,6 +577,8 @@ def launch_gui(args: argparse.Namespace) -> None:
             grid_size = positive_int(self.grid_size_var.get())
             lower = float(self.lower_var.get())
             upper = float(self.upper_var.get())
+            descent_steps = int(self.descent_steps_var.get())
+            learning_rate = float(self.learning_rate_var.get())
             validate_bounds(lower, upper)
             return {
                 "function": self.function_var.get(),
@@ -559,6 +586,8 @@ def launch_gui(args: argparse.Namespace) -> None:
                 "lower": lower,
                 "upper": upper,
                 "grid_size": grid_size,
+                "descent_steps": descent_steps,
+                "learning_rate": learning_rate,
                 "benchmark_process_counts": parse_process_counts(
                     self.benchmark_process_counts_var.get()
                 ),
@@ -568,6 +597,17 @@ def launch_gui(args: argparse.Namespace) -> None:
                 "benchmark_seed": int(self.benchmark_seed_var.get()),
                 "benchmark_output": Path(self.benchmark_output_var.get()),
             }
+
+        def _on_function_change(self, event=None):
+            func = self.function_var.get()
+            # Canonical bounds for each function
+            if func in ("rastrigin", "ackley", "sphere"):
+                self.lower_var.set("-5.12")
+                self.upper_var.set("5.12")
+            elif func == "rosenbrock":
+                self.lower_var.set("-2.048")
+                self.upper_var.set("2.048")
+            self.refresh_plots()
 
         def refresh_plots(self) -> None:
             try:

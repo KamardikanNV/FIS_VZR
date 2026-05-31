@@ -11,7 +11,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from random_search_core import RESULT_PREFIX, OBJECTIVE_FUNCTIONS, positive_int, validate_bounds
+from random_search_core import (
+    RESULT_PREFIX,
+    OBJECTIVE_FUNCTIONS,
+    nonnegative_int,
+    positive_float,
+    positive_int,
+    validate_bounds,
+)
 
 
 def resolve_launcher(launcher: str) -> str | None:
@@ -118,8 +125,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--chunk-size",
         type=positive_int,
-        default=25_000,
+        default=50_000,
         help="Local batch size used inside the search loop.",
+    )
+    parser.add_argument(
+        "--descent-steps",
+        type=nonnegative_int,
+        default=50,
+        help="Gradient-descent refinement steps applied to every sampled point.",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=positive_float,
+        default=0.01,
+        help="Gradient-descent learning rate used when --descent-steps is greater than 0.",
     )
     parser.add_argument(
         "--python",
@@ -162,6 +181,10 @@ def common_search_args(args: argparse.Namespace, seed: int) -> list[str]:
         str(seed),
         "--chunk-size",
         str(args.chunk_size),
+        "--descent-steps",
+        str(args.descent_steps),
+        "--learning-rate",
+        str(args.learning_rate),
         "--quiet",
         "--json",
     ]

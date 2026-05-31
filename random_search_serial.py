@@ -35,6 +35,8 @@ def main() -> None:
             args.lower,
             args.upper,
             args.function,
+            args.descent_steps,
+            args.learning_rate,
         )
 
         if chunk_best_value < best_value:
@@ -68,6 +70,8 @@ def main() -> None:
                 best_value=best_value,
                 best_point=best_point,
                 ranks=1,
+                descent_steps=args.descent_steps,
+                learning_rate=args.learning_rate,
             )
         )
 
