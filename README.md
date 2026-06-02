@@ -35,6 +35,33 @@ V mapi so naslednje datoteke:
 
 To pomeni, da je računsko delo skoraj v celoti lokalno, komunikacija pa se zgodi le ob periodičnem preverjanju napredka.
 
+### Algoritemska shema manager-worker
+
+V implementaciji je komunikacija organizirana po principu manager-worker, pri čemer je `rank 0` hkrati manager in tudi eden od worker procesov.
+
+```mermaid
+flowchart TD
+	A[Zagon MPI programa] --> B[Inicializacija MPI: COMM_WORLD, rank, size]
+	B --> C[Blokovna delitev vzorcev med vse procese]
+	C --> D0[Rank 0: manager + worker]
+	C --> D1[Rank 1..p-1: worker procesi]
+	D0 --> E[Vsak proces lokalno generira točke in računa lokalni minimum]
+	D1 --> E
+	E --> F[Po vsakem chunk-size koraku vsi procesi pošljejo progress_snapshot z gather]
+	F --> G[Rank 0 zbere stanja vseh procesov]
+	G --> H[Rank 0 določi trenutni globalni minimum in izpiše napredek]
+	H --> I{Je lokalno delo končano?}
+	I -->|Ne| E
+	I -->|Da| J[Končni gather in reduce časa]
+	J --> K[Rank 0 izpiše končni rezultat]
+```
+
+Odgovornosti procesov so naslednje:
+
+- `rank 0`: obdela svoj blok vzorcev, periodično prejema lokalna stanja vseh procesov, določa trenutni globalni minimum, izpisuje napredek in na koncu izpiše skupni rezultat ter čas.
+- `rank 1..p-1`: obdelajo svoj dodeljeni blok vzorcev, spremljajo lokalni minimum in po vsakem paketu pošljejo stanje procesu `rank 0`.
+- vsi procesi: sodelujejo pri blokovni delitvi dela, lokalnem izračunu, kolektivni komunikaciji `gather` ter pri končnem `reduce` za merjenje skupnega MPI časa.
+
 ## Zagon
 
 ### 1. Namestitev odvisnosti
